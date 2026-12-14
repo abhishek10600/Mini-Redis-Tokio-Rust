@@ -702,6 +702,7 @@ dependencies = [
 name = "tokio_mini_redis_project"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "mini-redis",
  "tokio",
 ]
