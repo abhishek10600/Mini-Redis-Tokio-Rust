@@ -101,25 +101,25 @@ impl Connection {
                 self.write_decimal(len as u64).await?;
                 self.stream.write_all(val).await?;
                 self.stream.wite_all(b"\r\n").await?;
-
-                Frame::Array(_val) => unreachable!(),
             }
 
-            Ok(())
+            Frame::Array(_val) => unreachable!(),
         }
 
-        async fn write_decimal(&mut self, val: u64) -> io::Result<()> {
-            use std::io::Write;
+        Ok(());
+    }
 
-            let mut buf = [0u8; 12];
-            let mut buf = Cursor::new(&mut buf[..]);
-            write!(&mut buf, "{}", val)?;
+    async fn write_decimal(&mut self, val: u64) -> io::Result<()> {
+        use std::io::Write;
 
-            let pos = buf.position() as usize;
-            self.stream.write_all(&buf.get_ref()[..pos]).await?;
-            self.stream.write_all(b"\r\n").await?;
+        let mut buf = [0u8; 12];
+        let mut buf = Cursor::new(&mut buf[..]);
+        write!(&mut buf, "{}", val)?;
 
-            Ok(())
-        }
+        let pos = buf.position() as usize;
+        self.stream.write_all(&buf.get_ref()[..pos]).await?;
+        self.stream.write_all(b"\r\n").await?;
+
+        Ok(())
     }
 }

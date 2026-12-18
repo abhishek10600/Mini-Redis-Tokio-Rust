@@ -1,3 +1,5 @@
+// Purpose pf this file is to convert code into command arguments
+
 use crate::Frame;
 
 use bytes::Bytes;

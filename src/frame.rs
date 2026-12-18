@@ -1,3 +1,5 @@
+// Purpose of this file is to create the RESP protocol
+
 use bytes::{Buf, Bytes};
 use std::convert::TryInto;
 use std::fmt;
