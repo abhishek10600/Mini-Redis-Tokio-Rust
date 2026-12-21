@@ -6,7 +6,7 @@ use bytes::Bytes;
 use std::io::{Error, ErrorKind};
 use std::time::Duration;
 use tokio::net::{TcpStream, ToSocketAddrs};
-use tokio::stream::Stream;
+use tokio_stream::Stream;
 use tracing::{debug, instrument};
 
 pub struct Client {
@@ -115,7 +115,7 @@ impl Client {
         Ok(())
     }
 
-    async fn read_response(&mut self) -> create::Result<Frame> {
+    async fn read_response(&mut self) -> crate::Result<Frame> {
         let response = self.connection.read_frame().await?;
 
         debug!(?response);

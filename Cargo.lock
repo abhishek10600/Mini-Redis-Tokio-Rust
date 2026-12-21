@@ -725,6 +725,7 @@ dependencies = [
  "bytes",
  "mini-redis",
  "tokio",
+ "tokio-stream",
  "tracing",
  "tracing-subscriber 0.3.24",
 ]

@@ -180,7 +180,7 @@ impl State {
 }
 
 async fn purge_expired_tasks(shared: Arc<Shared>) {
-    while !shared.is_shitdown() {
+    while !shared.is_shutdown() {
         if let Some(when) = shared.purge_expired_keys() {
             tokio::select! {
                 _ = time::delay_until(when) => {}
