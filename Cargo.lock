@@ -724,6 +724,7 @@ dependencies = [
  "atoi 3.1.1",
  "bytes",
  "mini-redis",
+ "structopt",
  "tokio",
  "tokio-stream",
  "tracing",

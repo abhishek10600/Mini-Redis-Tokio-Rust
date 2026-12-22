@@ -1,7 +1,8 @@
 [package]
+authors = ["Abhishek Sharma <abhi10sheksharma@gmail.com>"]
 name = "tokio_mini_redis_project"
 version = "0.1.0"
-edition = "2024"
+edition = "2026"
 
 [dependencies]
 tokio = { version = "1", features = ["full"] }
@@ -12,3 +13,4 @@ bytes = "1"
 atoi =  "3.1.1"
 async-stream = "0.3.6"
 tokio-stream = "0.1"
+structopt = "0.3.26"

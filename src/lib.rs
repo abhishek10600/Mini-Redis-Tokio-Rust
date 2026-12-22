@@ -14,4 +14,8 @@ mod parse;
 
 mod shutdown;
 
-fn main() {}
+pub const DEFEAULT_PORT: &str = "6379";
+
+pub type Error = Box<dyn std::error::Error + Send + Sync>;
+
+pub type Result = std::result::Result<T, Error>;
