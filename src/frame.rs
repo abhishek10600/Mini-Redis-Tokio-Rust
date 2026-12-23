@@ -38,7 +38,7 @@ impl Frame {
         }
     }
 
-    pub(crate) fn push_init(&mut self, value: u64) {
+    pub(crate) fn push_int(&mut self, value: u64) {
         match self {
             Frame::Array(vec) => {
                 vec.push(Frame::Integer(value));
@@ -79,11 +79,7 @@ impl Frame {
 
                 Ok(())
             }
-            actual => Err(format!(
-                "protocol error; invalid frame type byte '{}'",
-                actual
-            ))
-            .into(),
+            actual => Err(format!("protocol error; invalid frame type byte '{}'", actual).into()),
         }
     }
 
@@ -124,7 +120,7 @@ impl Frame {
                         return Err(Error::Incomplete);
                     }
 
-                    let data = Bytes::copy_from_slice(&src.bytes()[..len]);
+                    let data = Bytes::copy_from_slice(&src.get_ref()[..len]);
 
                     skip(src, n)?;
 
@@ -147,7 +143,7 @@ impl Frame {
         }
     }
 
-    pub(crate) fn to_error(&self) -> create::Error {
+    pub(crate) fn to_error(&self) -> crate::Error {
         format!("unexplected frame: {}", self).into()
     }
 }
@@ -168,7 +164,7 @@ impl fmt::Display for Frame {
 
         match self {
             Frame::Simple(response) => response.fmt(fmt),
-            Frame::Error(msg) => write(fmt, "error: {}", msg),
+            Frame::Error(msg) => write!(fmt, "error: {}", msg),
             Frame::Integer(num) => num.fmt(fmt),
             Frame::Bulk(msg) => match str::from_utf8(msg) {
                 Ok(string) => string.fmt(fmt),
@@ -194,18 +190,18 @@ fn peek_u8(src: &mut Cursor<&[u8]>) -> Result<u8, Error> {
         return Err(Error::Incomplete);
     }
 
-    Ok(src.bytes())[0]
+    Ok(src.get_ref()[src.position() as usize])
 }
 
 fn get_u8(src: &mut Cursor<&[u8]>) -> Result<u8, Error> {
-    if !src.has_remainig() {
+    if !src.has_remaining() {
         return Err(Error::Incomplete);
     }
 
-    Ok(src.get_u8)
+    Ok(src.get_u8())
 }
 
-fn skip(src: &mut Cursor<&[u8]>, n: size) -> Result<(), Error> {
+fn skip(src: &mut Cursor<&[u8]>, n: usize) -> Result<(), Error> {
     if src.remaining() < n {
         return Err(Error::Incomplete);
     }
@@ -229,7 +225,7 @@ fn get_line<'a>(src: &mut Cursor<&'a [u8]>) -> Result<&'a [u8], Error> {
     let end = src.get_ref().len() - 1;
 
     for i in start..end {
-        if src.get_ref()[i] == b'\r' && src.get_ref()[i + 1] = b'\n' {
+        if src.get_ref()[i] == b'\r' && src.get_ref()[i + 1] == b'\n' {
             src.set_position((i + 2) as u64);
 
             return Ok(&src.get_ref()[start..i]);

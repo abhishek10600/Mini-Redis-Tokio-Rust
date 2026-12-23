@@ -1,6 +1,6 @@
-use crate::{Connection, Frame};
+use crate::{connection, frame};
 
-use tracking::{debug, instrument};
+use tracing::debug;
 
 #[derive(Debug)]
 pub struct Unknown {
@@ -18,8 +18,8 @@ impl Unknown {
         &self.command_name
     }
 
-    pub(crate) async fn apply(self, dst: &mut Connection) -> crate::Result<()> {
-        let response = Frame::Error(format!("ERR unknown command `{}`", self.command_name));
+    pub(crate) async fn apply(self, dst: &mut connection::Connection) -> crate::Result<()> {
+        let response = frame::Frame::Error(format!("ERR unknown command `{}`", self.command_name));
 
         debug!(?response);
 

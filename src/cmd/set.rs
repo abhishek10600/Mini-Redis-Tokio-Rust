@@ -1,9 +1,8 @@
-use crate::cmd::{Parse, ParseError};
-use crate::{Connection, Db, Frame};
+use crate::{connection, db, frame, parse};
 
 use bytes::Bytes;
 use std::time::Duration;
-use tracing::{debug, instrument};
+use tracing::debug;
 
 #[derive(Debug)]
 pub struct Set {
@@ -15,7 +14,7 @@ pub struct Set {
 impl Set {
     pub fn new(key: impl ToString, value: Bytes, expire: Option<Duration>) -> Set {
         Set {
-            key: Key.to_string(),
+            key: key.to_string(),
             value,
             expire,
         }
@@ -33,8 +32,8 @@ impl Set {
         self.expire
     }
 
-    pub(crate) fn parse_frames(parse: &mut Parse) -> create::Result<Set> {
-        use ParseError::EndOfStream;
+    pub(crate) fn parse_frames(parse: &mut parse::Parse) -> crate::Result<Set> {
+        use parse::ParseError::EndOfStream;
 
         let key = parse.next_string()?;
 
@@ -59,10 +58,14 @@ impl Set {
         Ok(Set { key, value, expire })
     }
 
-    pub(crate) async fn apply(self, db: &Db, dst: &mut Connection) -> crate::Result<()> {
+    pub(crate) async fn apply(
+        self,
+        db: &db::Db,
+        dst: &mut connection::Connection,
+    ) -> crate::Result<()> {
         db.set(self.key, self.value, self.expire);
 
-        let response = Frame::Simple("OK".to_string());
+        let response = frame::Frame::Simple("OK".to_string());
 
         debug!(?response);
 
@@ -71,8 +74,8 @@ impl Set {
         Ok(())
     }
 
-    pub(crate) fn into_frame(self) -> Frame {
-        let mut frame = Frame::array();
+    pub(crate) fn into_frame(self) -> frame::Frame {
+        let mut frame = frame::Frame::array();
         frame.push_bulk(Bytes::from("set".as_bytes()));
         frame.push_bulk(Bytes::from(self.key.into_bytes()));
         frame.push_bulk(self.value);

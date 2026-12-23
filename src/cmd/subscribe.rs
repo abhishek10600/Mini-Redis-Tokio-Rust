@@ -1,10 +1,9 @@
-use crate::cmd::{Parse, ParseError, Unknown};
-use crate::{Command, Connection, Db, Frame, Shutdown};
+use crate::cmd::{Command, Unknown};
+use crate::{connection, db, frame, parse, shutdown};
 
 use bytes::Bytes;
 use tokio::select;
-use tokio::stream::{StreamExt, StreamMap};
-use tokio::sync::broadcast;
+use tokio_stream::{StreamExt, StreamMap, wrappers::BroadcastStream};
 
 #[derive(Debug)]
 pub struct Subscribe {
@@ -16,15 +15,17 @@ pub struct Unsubscribe {
     channels: Vec<String>,
 }
 
+type Subscriptions = StreamMap<String, BroadcastStream<Bytes>>;
+
 impl Subscribe {
     pub(crate) fn new(channels: &[String]) -> Subscribe {
         Subscribe {
-            channels: channel.to_vec(),
+            channels: channels.to_vec(),
         }
     }
 
-    pub(crate) fn parse_frames(parse: &mut Parse) -> crate::Result<Subscribe> {
-        use ParseError::EndOfStream;
+    pub(crate) fn parse_frames(parse: &mut parse::Parse) -> crate::Result<Subscribe> {
+        use parse::ParseError::EndOfStream;
 
         let mut channels = vec![parse.next_string()?];
 
@@ -43,11 +44,11 @@ impl Subscribe {
 
     pub(crate) async fn apply(
         mut self,
-        db: &Db,
-        dst: &mut Connection,
-        shutdown: &mut Shutdown,
+        db: &db::Db,
+        dst: &mut connection::Connection,
+        shutdown: &mut shutdown::Shutdown,
     ) -> crate::Result<()> {
-        let mut subscriptions = StreamMap::new();
+        let mut subscriptions: Subscriptions = StreamMap::new();
 
         loop {
             for channel_name in self.channels.drain(..) {
@@ -55,13 +56,12 @@ impl Subscribe {
             }
 
             select! {
-                Some((channel_name, msg)) = subscription.next() => {
-                    use tokio::sync::broadcast::RecvError;
+                Some((channel_name, msg)) = subscriptions.next() => {
+                    use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
 
                     let msg = match msg {
                         Ok(msg) => msg,
-                        Err(RecvError::Lagged(_)) => continue,
-                        Err(RecvError::Closed) => unreachable!(),
+                        Err(BroadcastStreamRecvError::Lagged(_)) => continue,
                     };
 
                     dst.write_frame(&make_message_frame(channel_name, msg)).await?;
@@ -83,8 +83,8 @@ impl Subscribe {
         }
     }
 
-    pub(crate) fn into_frame(self) -> Frame {
-        let mut frame = Frame::array();
+    pub(crate) fn into_frame(self) -> frame::Frame {
+        let mut frame = frame::Frame::array();
 
         frame.push_bulk(Bytes::from("subscribe".as_bytes()));
 
@@ -98,13 +98,13 @@ impl Subscribe {
 
 async fn subscribe_to_channel(
     channel_name: String,
-    subscription: &mut StreamMap<String, broadcast::Receiver<Bytes>>,
-    db: &Db,
-    dst: &mut Connection,
+    subscription: &mut Subscriptions,
+    db: &db::Db,
+    dst: &mut connection::Connection,
 ) -> crate::Result<()> {
     let rx = db.subscribe(channel_name.clone());
 
-    subscription.insert(channel_name.clone(), rx);
+    subscription.insert(channel_name.clone(), BroadcastStream::new(rx));
 
     let response = make_subscribe_frame(channel_name, subscription.len());
 
@@ -114,12 +114,12 @@ async fn subscribe_to_channel(
 }
 
 async fn handle_command(
-    frame: Frame,
+    frame: frame::Frame,
     subscribe_to: &mut Vec<String>,
-    subscriptions: &mut StreamMap<String, broadcast::Receiver<Bytes>>,
-    dst: &mut Connection,
+    subscriptions: &mut Subscriptions,
+    dst: &mut connection::Connection,
 ) -> crate::Result<()> {
-    match CommandLLfrom_frame(frame)? {
+    match Command::from_frame(frame)? {
         Command::Subscribe(subscribe) => {
             subscribe_to.extend(subscribe.channels.into_iter());
         }
@@ -150,8 +150,8 @@ async fn handle_command(
     Ok(())
 }
 
-fn make_subscribe_frame(channel_name: String, num_subs: usize) -> Frame {
-    let mut response = Frame::array();
+fn make_subscribe_frame(channel_name: String, num_subs: usize) -> frame::Frame {
+    let mut response = frame::Frame::array();
 
     response.push_bulk(Bytes::from_static(b"subscribe"));
     response.push_bulk(Bytes::from(channel_name));
@@ -160,18 +160,18 @@ fn make_subscribe_frame(channel_name: String, num_subs: usize) -> Frame {
     response
 }
 
-fn make_unsubscribe_frame(channel_name: String, num_subs: usize) -> Frame {
-    let mut response = Frame::array();
+fn make_unsubscribe_frame(channel_name: String, num_subs: usize) -> frame::Frame {
+    let mut response = frame::Frame::array();
 
     response.push_bulk(Bytes::from_static(b"unsubscribe"));
-    response.push_bulk(Bytes::from("channel_name"));
+    response.push_bulk(Bytes::from(channel_name));
     response.push_int(num_subs as u64);
 
     response
 }
 
-fn make_message_frame(channel_name: String, msg: Bytes) -> Frame {
-    let mut response = Frame::array();
+fn make_message_frame(channel_name: String, msg: Bytes) -> frame::Frame {
+    let mut response = frame::Frame::array();
 
     response.push_bulk(Bytes::from_static(b"message"));
     response.push_bulk(Bytes::from(channel_name));
@@ -181,14 +181,14 @@ fn make_message_frame(channel_name: String, msg: Bytes) -> Frame {
 }
 
 impl Unsubscribe {
-    pub(crate) fn new(channels: &[string]) -> Unsubscribe {
+    pub(crate) fn new(channels: &[String]) -> Unsubscribe {
         Unsubscribe {
             channels: channels.to_vec(),
         }
     }
 
-    pub(crate) fn parse_frame(parse: &mut Parse) -> Result<Unsubscribe, ParseError> {
-        use ParseError::EndOfStream;
+    pub(crate) fn parse_frames(parse: &mut parse::Parse) -> Result<Unsubscribe, parse::ParseError> {
+        use parse::ParseError::EndOfStream;
 
         let mut channels = vec![];
 
@@ -203,8 +203,8 @@ impl Unsubscribe {
         Ok(Unsubscribe { channels })
     }
 
-    pub(crate) fn into_frame(self) -> Frame {
-        let mut frame = Frame::array();
+    pub(crate) fn into_frame(self) -> frame::Frame {
+        let mut frame = frame::Frame::array();
 
         frame.push_bulk(Bytes::from("unsubscribe".as_bytes()));
 

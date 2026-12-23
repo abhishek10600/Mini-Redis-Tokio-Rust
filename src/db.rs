@@ -20,7 +20,7 @@ struct Shared {
 struct State {
     entries: HashMap<String, Entry>,
     pub_sub: HashMap<String, broadcast::Sender<Bytes>>,
-    expiration: BTreeMap<(Instant, u64), String>,
+    expirations: BTreeMap<(Instant, u64), String>,
     next_id: u64,
     shutdown: bool,
 }
@@ -38,7 +38,7 @@ impl Db {
             state: Mutex::new(State {
                 entries: HashMap::new(),
                 pub_sub: HashMap::new(),
-                expiration: BTreeMap::new(),
+                expirations: BTreeMap::new(),
                 next_id: 0,
                 shutdown: false,
             }),
@@ -56,7 +56,7 @@ impl Db {
         state.entries.get(key).map(|entry| entry.data.clone())
     }
 
-    pub(crate) fn set(&self, key: String, value: Bytes, expire: Option<Duratopn>) {
+    pub(crate) fn set(&self, key: String, value: Bytes, expire: Option<Duration>) {
         let mut state = self.shared.state.lock().unwrap();
 
         let id = state.next_id;
@@ -72,7 +72,7 @@ impl Db {
                 .map(|expiration| expiration > when)
                 .unwrap_or(true);
 
-            state.expiration.insert((when, id), key.clone());
+            state.expirations.insert((when, id), key.clone());
 
             when
         });
@@ -88,14 +88,14 @@ impl Db {
 
         if let Some(prev) = prev {
             if let Some(when) = prev.expires_at {
-                state.expiration.remove(&(whem, prev.id));
+                state.expirations.remove(&(when, prev.id));
             }
         }
 
         drop(state);
 
         if notify {
-            self.shared.background_task.notify();
+            self.shared.background_task.notify_one();
         }
     }
 
@@ -134,7 +134,7 @@ impl Drop for Db {
 
             drop(state);
 
-            self.shared.background_task.notify();
+            self.shared.background_task.notify_one();
         }
     }
 }
@@ -153,8 +153,6 @@ impl Shared {
 
         while let Some((&(when, id), key)) = state.expirations.iter().next() {
             if when > now {
-                return Some(when);
-
                 return Some(when);
             }
 
@@ -183,8 +181,8 @@ async fn purge_expired_tasks(shared: Arc<Shared>) {
     while !shared.is_shutdown() {
         if let Some(when) = shared.purge_expired_keys() {
             tokio::select! {
-                _ = time::delay_until(when) => {}
-                _ = shared.background_task.notified() = {}
+                _ = time::sleep_until(when) => {}
+                _ = shared.background_task.notified() => {}
             }
         } else {
             shared.background_task.notified().await;

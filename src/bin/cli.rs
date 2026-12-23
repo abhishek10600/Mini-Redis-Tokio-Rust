@@ -1,10 +1,24 @@
 use bytes::Bytes;
+use std::num::ParseIntError;
+use std::str;
 use std::time::Duration;
 use structopt::StructOpt;
 use tokio_mini_redis_project::{DEFEAULT_PORT, client};
-use tracing_subscriber::fmt::init;
 
-#[derive(Debug)]
+#[derive(StructOpt, Debug)]
+#[structopt(name = "mini-redis-project-cli", version = env!("CARGO_PKG_VERSION"), author = env!("CARGO_PKG_AUTHORS"), about = "Issue Mini Redis Commands")]
+struct Cli {
+    #[structopt(subcommand)]
+    command: Command,
+
+    #[structopt(name = "hostname", long = "--host", default_value = "127.0.0.1")]
+    host: String,
+
+    #[structopt(name = "port", long = "--port", default_value = DEFEAULT_PORT)]
+    port: String,
+}
+
+#[derive(StructOpt, Debug)]
 enum Command {
     Get {
         key: String,
@@ -21,17 +35,13 @@ enum Command {
     },
 }
 
-#[derive(StructOpt, Debug)]
-#[structopt(name = "mini-redis-project-cli", version = env!("CARGO_PKG_VERSION"), author = env!("CARGI_PKG_AUTHORS"), about = "Issue Mini Redis Commands")]
-struct Cli {
-    #[structopt(subcommand)]
-    command: Command,
+fn bytes_from_str(src: &str) -> Bytes {
+    Bytes::copy_from_slice(src.as_bytes())
+}
 
-    #[structopt(name = "hostname", long = "--host", default_value = "127.0.0.1")]
-    host: String,
-
-    #[structopt(name = "port", long = "--port", default_value = DEFEAULT_PORT)]
-    port: String,
+fn duration_from_ms_str(src: &str) -> Result<Duration, ParseIntError> {
+    let ms = src.parse::<u64>()?;
+    Ok(Duration::from_millis(ms))
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -53,7 +63,7 @@ async fn main() -> tokio_mini_redis_project::Result<()> {
                     println!("{:?}", value);
                 }
             } else {
-                println!("{nil}");
+                println!("(nil)");
             }
         }
 

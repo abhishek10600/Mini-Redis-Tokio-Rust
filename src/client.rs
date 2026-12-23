@@ -1,5 +1,5 @@
 use crate::cmd::{Get, Publish, Set, Subscribe, Unsubscribe};
-use crate::{Connection, Frame};
+use crate::{connection, frame};
 
 use async_stream::try_stream;
 use bytes::Bytes;
@@ -10,7 +10,7 @@ use tokio_stream::Stream;
 use tracing::{debug, instrument};
 
 pub struct Client {
-    connection: Connection,
+    connection: connection::Connection,
 }
 
 pub struct Subscriber {
@@ -27,7 +27,7 @@ pub struct Message {
 pub async fn connect<T: ToSocketAddrs>(addr: T) -> crate::Result<Client> {
     let socket = TcpStream::connect(addr).await?;
 
-    let connection = Connection::new(socket);
+    let connection = connection::Connection::new(socket);
 
     Ok(Client { connection })
 }
@@ -42,9 +42,9 @@ impl Client {
         self.connection.write_frame(&frame).await?;
 
         match self.read_response().await? {
-            Frame::Simple(value) => Ok(Some(value.into())),
-            Frame::Bulk(value) => Ok(Some(value)),
-            Frame::Null => Ok(None),
+            frame::Frame::Simple(value) => Ok(Some(value.into())),
+            frame::Frame::Bulk(value) => Ok(Some(value)),
+            frame::Frame::Null => Ok(None),
 
             frame => Err(frame.to_error()),
         }
@@ -61,7 +61,7 @@ impl Client {
         key: &str,
         value: Bytes,
         expiration: Duration,
-    ) -> create::Result<()> {
+    ) -> crate::Result<()> {
         self.set_cmd(Set::new(key, value, Some(expiration))).await
     }
 
@@ -73,7 +73,7 @@ impl Client {
         self.connection.write_frame(&frame).await?;
 
         match self.read_response().await? {
-            Frame::Simple(response) if response == "OK" => Ok(()),
+            frame::Frame::Simple(response) if response == "OK" => Ok(()),
             frame => Err(frame.to_error()),
         }
     }
@@ -87,7 +87,7 @@ impl Client {
         self.connection.write_frame(&frame).await?;
 
         match self.read_response().await? {
-            Frame::Integer(response) => Ok(response),
+            frame::Frame::Integer(response) => Ok(response),
             frame => Err(frame.to_error()),
         }
     }
@@ -103,7 +103,7 @@ impl Client {
             let response = self.read_response().await?;
 
             match response {
-                Frame::Array(ref frame) => match frame.as_slice() {
+                frame::Frame::Array(ref frame) => match frame.as_slice() {
                     [subscribe, schannel, ..]
                         if *subscribe == "subscribe" && *schannel == channel => {}
                     _ => return Err(response.to_error()),
@@ -115,13 +115,13 @@ impl Client {
         Ok(())
     }
 
-    async fn read_response(&mut self) -> crate::Result<Frame> {
+    async fn read_response(&mut self) -> crate::Result<frame::Frame> {
         let response = self.connection.read_frame().await?;
 
         debug!(?response);
 
         match response {
-            Some(Frame::Error(msg)) => Err(msg.into()),
+            Some(frame::Frame::Error(msg)) => Err(msg.into()),
             Some(frame) => Ok(frame),
             None => {
                 let err = Error::new(ErrorKind::ConnectionReset, "connection reset by server");
@@ -143,7 +143,7 @@ impl Subscriber {
                 debug!(?mframe);
 
                 match mframe {
-                    Frame::Array(ref frame) => match frame.as_slice() {
+                    frame::Frame::Array(ref frame) => match frame.as_slice() {
                         [message, channel, content] if *message == "message" => Ok(Some(Message {
                             channel: channel.to_string(),
                             content: Bytes::from(content.to_string()),
@@ -169,7 +169,7 @@ impl Subscriber {
     }
 
     #[instrument(skip(self))]
-    pub async fn subscribe(&mut self, channels: &[String]) -> crate::Result {
+    pub async fn subscribe(&mut self, channels: &[String]) -> crate::Result<()> {
         self.client.subscribe_cmd(channels).await?;
 
         self.subscribed_channels
@@ -196,7 +196,7 @@ impl Subscriber {
             let response = self.client.read_response().await?;
 
             match response {
-                Frame::Array(ref frame) => match frame.as_slice() {
+                frame::Frame::Array(ref frame) => match frame.as_slice() {
                     [unsubscribe, channel, ..] if *unsubscribe == "unsubscribe" => {
                         let len = self.subscribed_channels.len();
 

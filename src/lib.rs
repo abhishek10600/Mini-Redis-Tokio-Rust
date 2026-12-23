@@ -4,18 +4,20 @@ pub mod client;
 
 pub mod cmd;
 
-mod connection;
+pub mod connection;
 
-mod db;
+pub mod db;
 
-mod server;
+pub mod server;
 
-mod parse;
+pub mod parse;
 
-mod shutdown;
+pub mod shutdown;
+
+pub mod frame;
 
 pub const DEFEAULT_PORT: &str = "6379";
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 
-pub type Result = std::result::Result<T, Error>;
+pub type Result<T> = std::result::Result<T, Error>;

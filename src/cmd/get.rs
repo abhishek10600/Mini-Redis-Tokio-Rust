@@ -1,7 +1,7 @@
-use crate::{Connection, Db, Frame, Parse};
+use crate::{connection, db, frame, parse};
 
 use bytes::Bytes;
-use tracing::{debug, instrument};
+use tracing::debug;
 
 #[derive(Debug)]
 pub struct Get {
@@ -19,17 +19,21 @@ impl Get {
         &self.key
     }
 
-    pub(crate) fn parse_frames(parse: &mut Parse) -> crate::Result<Get> {
+    pub(crate) fn parse_frames(parse: &mut parse::Parse) -> crate::Result<Get> {
         let key = parse.next_string()?;
 
         Ok(Get { key })
     }
 
-    pub(crate) async fn apply(self, db: &Db, dst: &mut Connection) -> crate::Result<()> {
+    pub(crate) async fn apply(
+        self,
+        db: &db::Db,
+        dst: &mut connection::Connection,
+    ) -> crate::Result<()> {
         let response = if let Some(value) = db.get(&self.key) {
-            Frame::Bulk(value)
+            frame::Frame::Bulk(value)
         } else {
-            Frame::Null
+            frame::Frame::Null
         };
 
         debug!(?response);
@@ -39,8 +43,8 @@ impl Get {
         Ok(())
     }
 
-    pub(crate) fn into_frame(self) -> Frame {
-        let mut frame = Frame::array();
+    pub(crate) fn into_frame(self) -> frame::Frame {
+        let mut frame = frame::Frame::array();
         frame.push_bulk(Bytes::from("get".as_bytes()));
         frame.push_bulk(Bytes::from(self.key.into_bytes()));
         frame

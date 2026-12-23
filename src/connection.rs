@@ -1,6 +1,7 @@
-use bytes::BytesMut;
-use create::frame::{self, Frame};
-use std::io::{BufWriter, Cursor};
+use crate::frame::{self, Frame};
+use bytes::{Buf, BytesMut};
+use std::io::{self, Cursor};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, BufWriter};
 use tokio::net::TcpStream;
 
 #[derive(Debug)]
@@ -17,7 +18,7 @@ impl Connection {
         }
     }
 
-    pub async fn read_frame(&mut self) -> Result<Option<Frame>> {
+    pub async fn read_frame(&mut self) -> crate::Result<Option<Frame>> {
         loop {
             if let Some(frame) = self.parse_frame()? {
                 return Ok(Some(frame));
@@ -33,7 +34,7 @@ impl Connection {
         }
     }
 
-    fn parse_frame(&mut self) -> crate::Result<Option<Frame>> {
+    pub fn parse_frame(&mut self) -> crate::Result<Option<Frame>> {
         use frame::Error::Incomplete;
 
         let mut buf = Cursor::new(&self.buffer[..]);
@@ -57,10 +58,10 @@ impl Connection {
         }
     }
 
-    async fn write_frame(&mut self, frame: &Frame) -> io::Result<()> {
+    pub async fn write_frame(&mut self, frame: &Frame) -> io::Result<()> {
         match frame {
             Frame::Array(val) => {
-                self.stream.wrtie_u8(b'*').await?;
+                self.stream.write_u8(b'*').await?;
                 self.write_decimal(val.len() as u64).await?;
 
                 for entry in &**val {
@@ -74,7 +75,7 @@ impl Connection {
         self.stream.flush().await
     }
 
-    async fn write_value(&mut self, frame: &Frame) -> io::Result<()> {
+    pub async fn write_value(&mut self, frame: &Frame) -> io::Result<()> {
         match frame {
             Frame::Simple(val) => {
                 self.stream.write_u8(b'+').await?;
@@ -100,16 +101,16 @@ impl Connection {
                 self.stream.write_u8(b'$').await?;
                 self.write_decimal(len as u64).await?;
                 self.stream.write_all(val).await?;
-                self.stream.wite_all(b"\r\n").await?;
+                self.stream.write_all(b"\r\n").await?;
             }
 
             Frame::Array(_val) => unreachable!(),
         }
 
-        Ok(());
+        Ok(())
     }
 
-    async fn write_decimal(&mut self, val: u64) -> io::Result<()> {
+    pub async fn write_decimal(&mut self, val: u64) -> io::Result<()> {
         use std::io::Write;
 
         let mut buf = [0u8; 12];

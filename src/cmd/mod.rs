@@ -13,8 +13,9 @@ pub use subscribe::{Subscribe, Unsubscribe};
 mod unknown;
 pub use unknown::Unknown;
 
-use crate::{Connection, Db, Frame, Parse, ParseError, Shutdown};
+use crate::{connection, db, frame, parse, shutdown};
 
+#[derive(Debug)]
 pub enum Command {
     Get(Get),
     Publish(Publish),
@@ -25,8 +26,8 @@ pub enum Command {
 }
 
 impl Command {
-    pub fn from_frame(frame: Frame) -> crate::Result<Command> {
-        let mut parse = Parse::new(frame)?;
+    pub fn from_frame(frame: frame::Frame) -> crate::Result<Command> {
+        let mut parse = parse::Parse::new(frame)?;
 
         let command_name = parse.next_string()?.to_lowercase();
 
@@ -48,9 +49,9 @@ impl Command {
 
     pub(crate) async fn apply(
         self,
-        db: &Db,
-        dst: &mut Connection,
-        shutdown: &mut Shutdown,
+        db: &db::Db,
+        dst: &mut connection::Connection,
+        shutdown: &mut shutdown::Shutdown,
     ) -> crate::Result<()> {
         use Command::*;
 

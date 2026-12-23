@@ -2,7 +2,7 @@
 authors = ["Abhishek Sharma <abhi10sheksharma@gmail.com>"]
 name = "tokio_mini_redis_project"
 version = "0.1.0"
-edition = "2026"
+edition = "2024"
 
 [dependencies]
 tokio = { version = "1", features = ["full"] }
@@ -12,5 +12,5 @@ mini-redis = "0.4"
 bytes = "1"
 atoi =  "3.1.1"
 async-stream = "0.3.6"
-tokio-stream = "0.1"
+tokio-stream = {version = "0.1", features = ["full"]}
 structopt = "0.3.26"

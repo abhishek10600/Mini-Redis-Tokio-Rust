@@ -1,25 +1,25 @@
 // Purpose pf this file is to convert code into command arguments
 
-use crate::Frame;
+use crate::frame;
 
 use bytes::Bytes;
 use std::{fmt, str, vec};
 
 #[derive(Debug)]
 pub(crate) struct Parse {
-    parts: vec::IntoIter<Frame>,
+    parts: vec::IntoIter<frame::Frame>,
 }
 
 #[derive(Debug)]
 pub(crate) enum ParseError {
     EndOfStream,
-    Other(create::Error),
+    Other(crate::Error),
 }
 
 impl Parse {
-    pub(crate) fn new(frame: Frame) -> Result<Parse, ParseError> {
+    pub(crate) fn new(frame: frame::Frame) -> Result<Parse, ParseError> {
         let array = match frame {
-            Frame::Array(array) => array,
+            frame::Frame::Array(array) => array,
             frame => return Err(format!("protocol error; expected array, got {frame:?}").into()),
         };
 
@@ -28,14 +28,14 @@ impl Parse {
         })
     }
 
-    fn next(&mut self) -> Result<Frame, ParseError> {
+    fn next(&mut self) -> Result<frame::Frame, ParseError> {
         self.parts.next().ok_or(ParseError::EndOfStream)
     }
 
     pub(crate) fn next_string(&mut self) -> Result<String, ParseError> {
         match self.next()? {
-            Frame::Simple(s) => Ok(s),
-            Frame::Bulk(data) => str::from_utf8(&data[..])
+            frame::Frame::Simple(s) => Ok(s),
+            frame::Frame::Bulk(data) => str::from_utf8(&data[..])
                 .map(|s| s.to_string())
                 .map_err(|_| "protocol error; invalid string".into()),
             frame => Err(format!(
@@ -47,8 +47,8 @@ impl Parse {
 
     pub(crate) fn next_bytes(&mut self) -> Result<Bytes, ParseError> {
         match self.next()? {
-            Frame::Simple(s) => Ok(Bytes::from(s.into_bytes())),
-            Frame::Bulk(data) => Ok(data),
+            frame::Frame::Simple(s) => Ok(Bytes::from(s.into_bytes())),
+            frame::Frame::Bulk(data) => Ok(data),
             frame => Err(format!(
                 "protocol error; expected simple frame or bulk frame, got {frame:?}"
             )
@@ -62,9 +62,9 @@ impl Parse {
         const MSG: &str = "protocol error; invalid number";
 
         match self.next()? {
-            Frame::Integer(v) => Ok(v),
-            Frame::simple(data) => atoi::<u64>(data.as_bytes()).ok_or_else(|| MSG.into()),
-            Frame::Bulk(data) => atoi::<u64>(&data).ok_or_else(|| MSG.into()),
+            frame::Frame::Integer(v) => Ok(v),
+            frame::Frame::Simple(data) => atoi::<u64>(data.as_bytes()).ok_or_else(|| MSG.into()),
+            frame::Frame::Bulk(data) => atoi::<u64>(&data).ok_or_else(|| MSG.into()),
             frame => Err(format!("protocol error; expected int frame but got {frame:?}").into()),
         }
     }

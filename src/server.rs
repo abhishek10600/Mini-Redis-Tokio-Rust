@@ -21,13 +21,13 @@ struct Handler {
     db: db::Db,
     connection: connection::Connection,
     limit_connections: Arc<Semaphore>,
-    shutdown: shutdown,
+    shutdown: shutdown::Shutdown,
     _shutdown_complete: mpsc::Sender<()>,
 }
 
 const MAX_CONNECTIONS: usize = 250;
 
-pub async fn run(listener: TcpListener, shutdown: impl Future) -> create::Result<()> {
+pub async fn run(listener: TcpListener, shutdown: impl Future) -> crate::Result<()> {
     let (notify_shutdown, _) = broadcast::channel(1);
 
     let (shutdown_complete_tx, shutdown_complete_rx) = mpsc::channel(1);
@@ -42,7 +42,7 @@ pub async fn run(listener: TcpListener, shutdown: impl Future) -> create::Result
     };
 
     tokio::select! {
-        run = server.run() => {
+        res = server.run() => {
             if let Err(err) = res {
                 error!(cause = %err, "Failed to accept")
             }
@@ -70,18 +70,19 @@ pub async fn run(listener: TcpListener, shutdown: impl Future) -> create::Result
 
 impl Listener {
     pub async fn run(&self) -> crate::Result<()> {
-        infor!("Accecoting inbound connections!");
+        info!("Accecoting inbound connections!");
 
         loop {
-            self.limit_connections.acquire().await.forget();
+            let permit = self.limit_connections.acquire().await?;
+            permit.forget();
 
             let socket = self.accept().await?;
 
-            let handler = Handler {
+            let mut handler = Handler {
                 db: self.db.clone(),
                 connection: connection::Connection::new(socket),
                 limit_connections: self.limit_connections.clone(),
-                shutdown: self.notify_shutdown.subscribe(),
+                shutdown: shutdown::Shutdown::new(self.notify_shutdown.subscribe()),
                 _shutdown_complete: self.shutdown_complete_tx.clone(),
             };
 
@@ -97,8 +98,8 @@ impl Listener {
         let mut backoff = 1;
 
         loop {
-            match self.listener.accept() {
-                Ok((socket, _)) => Ok(socket),
+            match self.listener.accept().await {
+                Ok((socket, _)) => return Ok(socket),
                 Err(err) => {
                     if backoff > 64 {
                         return Err(err.into());
@@ -115,7 +116,7 @@ impl Listener {
 
 impl Handler {
     #[instrument(skip(self))]
-    pub async fn run(&mut self) -> Result<()> {
+    pub async fn run(&mut self) -> crate::Result<()> {
         while !self.shutdown.is_shutdown() {
             let maybe_frame = tokio::select! {
                 res = self.connection.read_frame() => res?,
@@ -129,9 +130,9 @@ impl Handler {
                 None => return Ok(()),
             };
 
-            let cmd = cmd::Command::from_frame(frame);
+            let cmd = cmd::Command::from_frame(frame)?;
 
-            debug!(cmd);
+            debug!(?cmd);
 
             cmd.apply(&self.db, &mut self.connection, &mut self.shutdown)
                 .await?;

@@ -1,17 +1,18 @@
 use crate::client::Client;
 
+use crate::Result;
 use bytes::Bytes;
 
 use tokio::sync::mpsc::{Receiver, Sender};
 use tokio::sync::oneshot;
 
 #[derive(Debug)]
-enum Command {
+pub enum Command {
     Get(String),
     Set(String, Bytes),
 }
 
-type Message = (Command, oneshot::Sender<Result<Option<Bytes>, _>>);
+type Message = (Command, oneshot::Sender<Result<Option<Bytes>>>);
 
 async fn run(mut client: Client, mut rx: Receiver<Message>) {
     while let Some((cmd, rx)) = rx.recv().await {

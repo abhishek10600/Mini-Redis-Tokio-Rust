@@ -1,4 +1,4 @@
-use crate::{Connection, Db, Frame, Parse};
+use crate::{connection, db, frame, parse};
 
 use bytes::Bytes;
 
@@ -16,7 +16,7 @@ impl Publish {
         }
     }
 
-    pub(crate) fn parse_frames(parse: &mut Parse) -> crate::Result<Publish> {
+    pub(crate) fn parse_frames(parse: &mut parse::Parse) -> crate::Result<Publish> {
         let channel = parse.next_string()?;
 
         let message = parse.next_bytes()?;
@@ -24,18 +24,22 @@ impl Publish {
         Ok(Publish { channel, message })
     }
 
-    pub(crate) async fn apply(self, db: &Db, dst: &mut Connection) -> crate::Result<()> {
+    pub(crate) async fn apply(
+        self,
+        db: &db::Db,
+        dst: &mut connection::Connection,
+    ) -> crate::Result<()> {
         let num_subscribers = db.publish(&self.channel, self.message);
 
-        let response = Frame::Integer(num_subscribers as u64);
+        let response = frame::Frame::Integer(num_subscribers as u64);
 
         dst.write_frame(&response).await?;
 
         Ok(())
     }
 
-    pub(crate) fn into_frame(self) -> Frame {
-        let mut frame = Frame::array();
+    pub(crate) fn into_frame(self) -> frame::Frame {
+        let mut frame = frame::Frame::array();
 
         frame.push_bulk(Bytes::from("publish".as_bytes()));
         frame.push_bulk(Bytes::from(self.channel.into_bytes()));
