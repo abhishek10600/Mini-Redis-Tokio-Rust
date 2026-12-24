@@ -86,7 +86,6 @@ src/
 
 **Module responsibilities**
 
-- `main.rs` — Application entry point.
 - `lib.rs` — Library exports, shared types, and constants.
 - `buffer.rs` — Buffer-related functionality.
 - `client.rs` — Client-side communication.
