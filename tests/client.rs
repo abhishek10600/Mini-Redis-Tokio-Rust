@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tokio_mini_redis_project::{client, server};
@@ -43,6 +44,21 @@ async fn ttl_of_persistent_and_missing_keys() {
 
     assert_eq!(-1, client.ttl("hello").await.unwrap());
     assert_eq!(-2, client.ttl("missing").await.unwrap());
+}
+
+/// test that the expiry passed to `set_expires` reaches the server
+#[tokio::test]
+async fn set_expires_sends_expiry() {
+    let (addr, _) = start_server().await;
+
+    let mut client = client::connect(addr).await.unwrap();
+    client
+        .set_expires("hello", "world".into(), Duration::from_secs(150))
+        .await
+        .unwrap();
+
+    let ttl = client.ttl("hello").await.unwrap();
+    assert!((1..=150).contains(&ttl), "unexpected ttl: {ttl}");
 }
 
 /// similar to the "hello world" style test, But this time
