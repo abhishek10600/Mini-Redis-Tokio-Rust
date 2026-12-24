@@ -17,6 +17,34 @@ async fn key_value_get_set() {
     assert_eq!(b"world", &value[..])
 }
 
+/// test that deleting keys returns how many of them existed
+#[tokio::test]
+async fn del_returns_deleted_count() {
+    let (addr, _) = start_server().await;
+
+    let mut client = client::connect(addr).await.unwrap();
+    client.set("hello", "world".into()).await.unwrap();
+
+    let deleted = client
+        .del(&["hello".into(), "missing".into()])
+        .await
+        .unwrap();
+    assert_eq!(1, deleted);
+    assert!(client.get("hello").await.unwrap().is_none());
+}
+
+/// test that the client can read the negative replies used by TTL
+#[tokio::test]
+async fn ttl_of_persistent_and_missing_keys() {
+    let (addr, _) = start_server().await;
+
+    let mut client = client::connect(addr).await.unwrap();
+    client.set("hello", "world".into()).await.unwrap();
+
+    assert_eq!(-1, client.ttl("hello").await.unwrap());
+    assert_eq!(-2, client.ttl("missing").await.unwrap());
+}
+
 /// similar to the "hello world" style test, But this time
 /// a single channel subscription will be tested instead
 #[tokio::test]

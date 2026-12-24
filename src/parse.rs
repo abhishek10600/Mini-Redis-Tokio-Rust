@@ -62,7 +62,7 @@ impl Parse {
         const MSG: &str = "protocol error; invalid number";
 
         match self.next()? {
-            frame::Frame::Integer(v) => Ok(v),
+            frame::Frame::Integer(v) => u64::try_from(v).map_err(|_| MSG.into()),
             frame::Frame::Simple(data) => atoi::<u64>(data.as_bytes()).ok_or_else(|| MSG.into()),
             frame::Frame::Bulk(data) => atoi::<u64>(&data).ok_or_else(|| MSG.into()),
             frame => Err(format!("protocol error; expected int frame but got {frame:?}").into()),

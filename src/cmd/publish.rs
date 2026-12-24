@@ -31,7 +31,7 @@ impl Publish {
     ) -> crate::Result<()> {
         let num_subscribers = db.publish(&self.channel, self.message);
 
-        let response = frame::Frame::Integer(num_subscribers as u64);
+        let response = frame::Frame::Integer(num_subscribers as i64);
 
         dst.write_frame(&response).await?;
 

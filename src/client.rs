@@ -1,4 +1,4 @@
-use crate::cmd::{Get, Publish, Set, Subscribe, Unsubscribe};
+use crate::cmd::{Del, Get, Publish, Set, Subscribe, Ttl, Unsubscribe};
 use crate::{connection, frame};
 
 use async_stream::try_stream;
@@ -79,6 +79,35 @@ impl Client {
     }
 
     #[instrument(skip(self))]
+    pub async fn del(&mut self, keys: &[String]) -> crate::Result<u64> {
+        let frame = Del::new(keys).into_frame();
+
+        debug!(request = ?frame);
+
+        self.connection.write_frame(&frame).await?;
+
+        match self.read_response().await? {
+            frame::Frame::Integer(num_deleted) => Ok(u64::try_from(num_deleted)?),
+            frame => Err(frame.to_error()),
+        }
+    }
+
+    // Seconds left, -1 if the key never expires, -2 if there is no such key
+    #[instrument(skip(self))]
+    pub async fn ttl(&mut self, key: &str) -> crate::Result<i64> {
+        let frame = Ttl::new(key).into_frame();
+
+        debug!(request = ?frame);
+
+        self.connection.write_frame(&frame).await?;
+
+        match self.read_response().await? {
+            frame::Frame::Integer(seconds) => Ok(seconds),
+            frame => Err(frame.to_error()),
+        }
+    }
+
+    #[instrument(skip(self))]
     pub async fn publish(&mut self, channel: &str, message: Bytes) -> crate::Result<u64> {
         let frame = Publish::new(channel, message).into_frame();
 
@@ -87,7 +116,7 @@ impl Client {
         self.connection.write_frame(&frame).await?;
 
         match self.read_response().await? {
-            frame::Frame::Integer(response) => Ok(response),
+            frame::Frame::Integer(response) => Ok(u64::try_from(response)?),
             frame => Err(frame.to_error()),
         }
     }
