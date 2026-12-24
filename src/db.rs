@@ -51,7 +51,23 @@ impl Db {
     }
 
     pub(crate) fn get(&self, key: &str) -> Option<Bytes> {
-        let state = self.shared.state.lock().unwrap();
+        let mut state = self.shared.state.lock().unwrap();
+
+        let now = Instant::now();
+
+        let expired = state.entries.get(key).and_then(|entry| {
+            entry
+                .expires_at
+                .filter(|&when| when <= now)
+                .map(|when| (entry.id, when))
+        });
+
+        if let Some((id, when)) = expired {
+            state.entries.remove(key);
+            state.expirations.remove(&(when, id));
+
+            return None;
+        }
 
         state.entries.get(key).map(|entry| entry.data.clone())
     }
@@ -147,16 +163,25 @@ impl Shared {
             return None;
         }
 
-        let state = &mut *state;
-
         let now = Instant::now();
+
+        let state = &mut *state;
 
         while let Some((&(when, id), key)) = state.expirations.iter().next() {
             if when > now {
                 return Some(when);
             }
 
-            state.entries.remove(key);
+            let should_remove = state
+                .entries
+                .get(key)
+                .map(|entry| entry.id == id)
+                .unwrap_or(false);
+
+            if should_remove {
+                state.entries.remove(key);
+            }
+
             state.expirations.remove(&(when, id));
         }
 

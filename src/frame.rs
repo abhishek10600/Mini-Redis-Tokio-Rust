@@ -113,14 +113,16 @@ impl Frame {
 
                     Ok(Frame::Null)
                 } else {
-                    let len = get_decimal(src)?.try_into()?;
+                    let len: usize = get_decimal(src)?.try_into()?;
+
                     let n = len + 2;
 
                     if src.remaining() < n {
                         return Err(Error::Incomplete);
                     }
 
-                    let data = Bytes::copy_from_slice(&src.get_ref()[..len]);
+                    let start = src.position() as usize;
+                    let data = Bytes::copy_from_slice(&src.get_ref()[start..start + len]);
 
                     skip(src, n)?;
 
@@ -206,7 +208,7 @@ fn skip(src: &mut Cursor<&[u8]>, n: usize) -> Result<(), Error> {
         return Err(Error::Incomplete);
     }
 
-    src.advance(0);
+    src.advance(n);
 
     Ok(())
 }

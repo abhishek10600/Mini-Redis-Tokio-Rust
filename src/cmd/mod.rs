@@ -34,7 +34,7 @@ impl Command {
         let command = match &command_name[..] {
             "get" => Command::Get(Get::parse_frames(&mut parse)?),
             "publish" => Command::Publish(Publish::parse_frames(&mut parse)?),
-            "set" => Command::Subscribe(Subscribe::parse_frames(&mut parse)?),
+            "set" => Command::Set(Set::parse_frames(&mut parse)?),
             "subscribe" => Command::Subscribe(Subscribe::parse_frames(&mut parse)?),
             "unsubscribe" => Command::Unsubscribe(Unsubscribe::parse_frames(&mut parse)?),
             _ => {
@@ -61,7 +61,7 @@ impl Command {
             Set(cmd) => cmd.apply(db, dst).await,
             Subscribe(cmd) => cmd.apply(db, dst, shutdown).await,
             Unknown(cmd) => cmd.apply(dst).await,
-            Unsubscribe(cmd) => Err("`Unsubscribe` is unsupported in this context".into()),
+            Unsubscribe(_cmd) => Err("`Unsubscribe` is unsupported in this context".into()),
         }
     }
 

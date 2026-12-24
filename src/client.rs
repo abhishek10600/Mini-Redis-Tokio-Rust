@@ -115,6 +115,16 @@ impl Client {
         Ok(())
     }
 
+    #[instrument(skip(self))]
+    pub async fn subscribe(mut self, channels: Vec<String>) -> crate::Result<Subscriber> {
+        self.subscribe_cmd(&channels).await?;
+
+        Ok(Subscriber {
+            client: self,
+            subscribed_channels: channels,
+        })
+    }
+
     async fn read_response(&mut self) -> crate::Result<frame::Frame> {
         let response = self.connection.read_frame().await?;
 

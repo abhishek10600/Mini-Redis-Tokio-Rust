@@ -11,10 +11,10 @@ struct Cli {
     #[structopt(subcommand)]
     command: Command,
 
-    #[structopt(name = "hostname", long = "--host", default_value = "127.0.0.1")]
+    #[structopt(name = "hostname", long = "host", default_value = "127.0.0.1")]
     host: String,
 
-    #[structopt(name = "port", long = "--port", default_value = DEFEAULT_PORT)]
+    #[structopt(name = "port", long = "port", default_value = DEFEAULT_PORT)]
     port: String,
 }
 

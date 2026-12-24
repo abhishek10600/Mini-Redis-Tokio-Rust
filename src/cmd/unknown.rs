@@ -19,7 +19,7 @@ impl Unknown {
     }
 
     pub(crate) async fn apply(self, dst: &mut connection::Connection) -> crate::Result<()> {
-        let response = frame::Frame::Error(format!("ERR unknown command `{}`", self.command_name));
+        let response = frame::Frame::Error(format!("ERR unknown command '{}'", self.command_name));
 
         debug!(?response);
 

@@ -70,7 +70,7 @@ pub async fn run(listener: TcpListener, shutdown: impl Future) -> crate::Result<
 
 impl Listener {
     pub async fn run(&self) -> crate::Result<()> {
-        info!("Accecoting inbound connections!");
+        info!("Accecpting inbound connections!");
 
         loop {
             let permit = self.limit_connections.acquire().await?;

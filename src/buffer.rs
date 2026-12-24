@@ -3,8 +3,16 @@ use crate::client::Client;
 use crate::Result;
 use bytes::Bytes;
 
-use tokio::sync::mpsc::{Receiver, Sender};
+use tokio::sync::mpsc::{Receiver, Sender, channel};
 use tokio::sync::oneshot;
+
+pub fn buffer(client: Client) -> Buffer {
+    let (tx, rx) = channel(32);
+
+    tokio::spawn(async move { run(client, rx).await });
+
+    Buffer { tx }
+}
 
 #[derive(Debug)]
 pub enum Command {
@@ -14,7 +22,7 @@ pub enum Command {
 
 type Message = (Command, oneshot::Sender<Result<Option<Bytes>>>);
 
-async fn run(mut client: Client, mut rx: Receiver<Message>) {
+pub async fn run(mut client: Client, mut rx: Receiver<Message>) {
     while let Some((cmd, rx)) = rx.recv().await {
         let response = match cmd {
             Command::Get(key) => client.get(&key).await,
