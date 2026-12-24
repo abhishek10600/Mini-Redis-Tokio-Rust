@@ -128,7 +128,12 @@ cargo build
 ### Run the Server
 
 ```bash
-cargo run
+cargo run --bin server
+```
+
+### Run the CLI
+```bash
+cargo run --bin cli -- get name
 ```
 
 ### Run Tests
