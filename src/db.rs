@@ -1,9 +1,9 @@
-use tokio::sync::{Notify, broadcast};
-use tokio::time::{self, Duration, Instant};
+use tokio::sync::{ Notify, broadcast };
+use tokio::time::{ self, Duration, Instant };
 
 use bytes::Bytes;
-use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex};
+use std::collections::{ BTreeMap, HashMap };
+use std::sync::{ Arc, Mutex };
 
 #[derive(Debug, Clone)]
 pub(crate) struct Db {
@@ -55,12 +55,11 @@ impl Db {
 
         let now = Instant::now();
 
-        let expired = state.entries.get(key).and_then(|entry| {
-            entry
-                .expires_at
-                .filter(|&when| when <= now)
-                .map(|when| (entry.id, when))
-        });
+        let expired = state.entries
+            .get(key)
+            .and_then(|entry| {
+                entry.expires_at.filter(|&when| when <= now).map(|when| (entry.id, when))
+            });
 
         if let Some((id, when)) = expired {
             state.entries.remove(key);
@@ -93,14 +92,11 @@ impl Db {
             when
         });
 
-        let prev = state.entries.insert(
-            key,
-            Entry {
-                id,
-                data: value,
-                expires_at,
-            },
-        );
+        let prev = state.entries.insert(key, Entry {
+            id,
+            data: value,
+            expires_at,
+        });
 
         if let Some(prev) = prev {
             if let Some(when) = prev.expires_at {
@@ -112,6 +108,44 @@ impl Db {
 
         if notify {
             self.shared.background_task.notify_one();
+        }
+    }
+
+    pub(crate) fn del(&self, keys: &[String]) -> usize {
+        let mut state = self.shared.state.lock().unwrap();
+
+        let now = Instant::now();
+        let mut num_deleted = 0;
+
+        for key in keys {
+            let Some(entry) = state.entries.remove(key) else {
+                continue;
+            };
+
+            if let Some(when) = entry.expires_at {
+                state.expirations.remove(&(when, entry.id));
+
+                // Already expired, just not purged yet, so it does not count
+                if when <= now {
+                    continue;
+                }
+            }
+
+            num_deleted += 1;
+        }
+
+        num_deleted
+    }
+
+    pub(crate) fn ttl(&self, key: &str) -> Option<Option<Duration>> {
+        let state = self.shared.state.lock().unwrap();
+
+        let now = Instant::now();
+
+        match state.entries.get(key)?.expires_at {
+            Some(when) if when <= now => None,
+            Some(when) => Some(Some(when - now)),
+            None => Some(None),
         }
     }
 
@@ -134,8 +168,7 @@ impl Db {
     pub(crate) fn publish(&self, key: &str, value: Bytes) -> usize {
         let state = self.shared.state.lock().unwrap();
 
-        state
-            .pub_sub
+        state.pub_sub
             .get(key)
             .map(|tx| tx.send(value).unwrap_or(0))
             .unwrap_or(0)
@@ -172,8 +205,7 @@ impl Shared {
                 return Some(when);
             }
 
-            let should_remove = state
-                .entries
+            let should_remove = state.entries
                 .get(key)
                 .map(|entry| entry.id == id)
                 .unwrap_or(false);

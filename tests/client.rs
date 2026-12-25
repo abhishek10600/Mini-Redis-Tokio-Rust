@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tokio_mini_redis_project::{client, server};
@@ -15,6 +16,49 @@ async fn key_value_get_set() {
 
     let value = client.get("hello").await.unwrap().unwrap();
     assert_eq!(b"world", &value[..])
+}
+
+/// test that deleting keys returns how many of them existed
+#[tokio::test]
+async fn del_returns_deleted_count() {
+    let (addr, _) = start_server().await;
+
+    let mut client = client::connect(addr).await.unwrap();
+    client.set("hello", "world".into()).await.unwrap();
+
+    let deleted = client
+        .del(&["hello".into(), "missing".into()])
+        .await
+        .unwrap();
+    assert_eq!(1, deleted);
+    assert!(client.get("hello").await.unwrap().is_none());
+}
+
+/// test that the client can read the negative replies used by TTL
+#[tokio::test]
+async fn ttl_of_persistent_and_missing_keys() {
+    let (addr, _) = start_server().await;
+
+    let mut client = client::connect(addr).await.unwrap();
+    client.set("hello", "world".into()).await.unwrap();
+
+    assert_eq!(-1, client.ttl("hello").await.unwrap());
+    assert_eq!(-2, client.ttl("missing").await.unwrap());
+}
+
+/// test that the expiry passed to `set_expires` reaches the server
+#[tokio::test]
+async fn set_expires_sends_expiry() {
+    let (addr, _) = start_server().await;
+
+    let mut client = client::connect(addr).await.unwrap();
+    client
+        .set_expires("hello", "world".into(), Duration::from_secs(150))
+        .await
+        .unwrap();
+
+    let ttl = client.ttl("hello").await.unwrap();
+    assert!((1..=150).contains(&ttl), "unexpected ttl: {ttl}");
 }
 
 /// similar to the "hello world" style test, But this time

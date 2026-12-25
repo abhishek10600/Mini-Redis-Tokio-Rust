@@ -89,8 +89,9 @@ impl Connection {
                 self.stream.write_all(b"\r\n").await?;
             }
             Frame::Integer(val) => {
-                self.stream.write_u8(b':').await?;
-                self.write_decimal(*val).await?;
+                self.stream
+                    .write_all(format!(":{}\r\n", val).as_bytes())
+                    .await?;
             }
             Frame::Null => {
                 self.stream.write_all(b"$-1\r\n").await?;

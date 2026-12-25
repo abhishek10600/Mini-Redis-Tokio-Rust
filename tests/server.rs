@@ -119,6 +119,56 @@ async fn key_value_timeout() {
     assert_eq!(b"$-1\r\n", &response);
 }
 
+/// DEL removes every key it is given and replies with how many of them existed
+#[tokio::test]
+async fn del_removes_keys_and_counts_them() {
+    let addr = start_server().await;
+
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+
+    // Set two keys, then delete both along with one that was never set
+    stream
+        .write_all(
+            b"*3\r\n$3\r\nSET\r\n$5\r\nhello\r\n$5\r\nworld\r\n\
+              *3\r\n$3\r\nSET\r\n$3\r\nfoo\r\n$3\r\nbar\r\n\
+              *4\r\n$3\r\nDEL\r\n$5\r\nhello\r\n$3\r\nfoo\r\n$7\r\nmissing\r\n\
+              *2\r\n$3\r\nGET\r\n$5\r\nhello\r\n\
+              *2\r\n$3\r\nGET\r\n$3\r\nfoo\r\n",
+        )
+        .await
+        .unwrap();
+
+    // Only the two existing keys are counted, and both are gone
+    let mut response = [0; 24];
+    stream.read_exact(&mut response).await.unwrap();
+    assert_eq!(b"+OK\r\n+OK\r\n:2\r\n$-1\r\n$-1\r\n", &response);
+}
+
+/// TTL replies with the seconds left, -1 for a key that never expires and -2
+/// for a key that does not exist
+#[tokio::test]
+async fn ttl_reports_time_left() {
+    let addr = start_server().await;
+
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+
+    // Everything goes in one write so no measurable time passes before the TTL
+    stream
+        .write_all(
+            b"*5\r\n$3\r\nSET\r\n$5\r\nhello\r\n$5\r\nworld\r\n+EX\r\n:150\r\n\
+              *2\r\n$3\r\nTTL\r\n$5\r\nhello\r\n\
+              *3\r\n$3\r\nSET\r\n$3\r\nfoo\r\n$3\r\nbar\r\n\
+              *2\r\n$3\r\nTTL\r\n$3\r\nfoo\r\n\
+              *2\r\n$3\r\nTTL\r\n$7\r\nmissing\r\n",
+        )
+        .await
+        .unwrap();
+
+    let mut response = [0; 26];
+    stream.read_exact(&mut response).await.unwrap();
+    assert_eq!(b"+OK\r\n:150\r\n+OK\r\n:-1\r\n:-2\r\n", &response);
+}
+
 #[tokio::test]
 async fn pub_sub() {
     let addr = start_server().await;

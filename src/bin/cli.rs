@@ -33,6 +33,15 @@ enum Command {
         #[structopt(parse(try_from_str = duration_from_ms_str))]
         expires: Option<Duration>,
     },
+
+    Del {
+        #[structopt(required = true)]
+        keys: Vec<String>,
+    },
+
+    Ttl {
+        key: String,
+    },
 }
 
 fn bytes_from_str(src: &str) -> Bytes {
@@ -83,6 +92,16 @@ async fn main() -> tokio_mini_redis_project::Result<()> {
         } => {
             client.set_expires(&key, value, expires).await?;
             println!("Ok");
+        }
+
+        Command::Del { keys } => {
+            let num_deleted = client.del(&keys).await?;
+            println!("(integer) {}", num_deleted);
+        }
+
+        Command::Ttl { key } => {
+            let seconds = client.ttl(&key).await?;
+            println!("(integer) {}", seconds);
         }
     }
 

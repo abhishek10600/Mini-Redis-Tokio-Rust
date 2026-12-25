@@ -80,6 +80,11 @@ impl Set {
         frame.push_bulk(Bytes::from(self.key.into_bytes()));
         frame.push_bulk(self.value);
 
+        if let Some(expire) = self.expire {
+            frame.push_bulk(Bytes::from("PX".as_bytes()));
+            frame.push_bulk(Bytes::from(expire.as_millis().to_string()));
+        }
+
         frame
     }
 }
